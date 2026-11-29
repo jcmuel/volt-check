@@ -1,0 +1,47 @@
+# Lint hooks for this repo.
+#
+# All tools are provided by mise (see mise.toml) — the hooks call the
+# binaries directly, so mise.toml is the single source of truth for
+# versions. Before your first commit:
+#
+#   mise install
+#   pre-commit install
+#
+# Run all hooks manually with: pre-commit run --all-files
+repos:
+  - repo: local
+    hooks:
+      - id: actionlint
+        name: actionlint (GitHub Actions workflows)
+        entry: actionlint
+        language: system
+        files: '^\.github/workflows/.*\.ya?ml$'
+      - id: zizmor
+        name: zizmor (GitHub Actions security)
+        entry: zizmor
+        language: system
+        files: '^\.github/workflows/.*\.ya?ml$'
+      - id: shellcheck
+        name: shellcheck (shell scripts)
+        entry: shellcheck
+        language: system
+        files: '\.(sh|bash|ksh|zsh)$'
+      - id: ktlint
+        name: ktlint (Kotlin formatting)
+        entry: ktlint
+        language: system
+        files: '\.kts?$'
+      # Full build gate + CVE scan. Runs on every commit (pass_filenames:
+      # false, no `files:` filter) so a commit can never land a broken build
+      # or a lockfile that fails Trivy. ~1-2 min for check+build, ~10s for
+      # Trivy after the vulnerability DB is cached by mise.
+      - id: gradle-check-build-trivy
+        name: gradle check + assembleDebug + trivy
+        entry: >-
+          bash -c '
+          mise x -- gradle check assembleDebug
+          && mise x -- trivy fs --scanners vuln --severity HIGH,CRITICAL,MEDIUM
+          --exit-code 1 --no-progress --skip-version-check app/gradle.lockfile
+          '
+        language: system
+        pass_filenames: false

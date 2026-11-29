@@ -1,0 +1,27 @@
+# Deviations from the detekt 1.23.8 defaults, only where the app's conventions require it.
+# Full defaults:
+# https://raw.githubusercontent.com/detekt/detekt/v1.23.8/detekt-core/src/main/resources/default-detekt-config.yml
+naming:
+  FunctionNaming:
+    excludes:
+      - '**/ui/**' # Compose convention: @Composable functions are PascalCase
+      - '**/test/**' # JUnit convention: @Test functions are camelCase-with-underscores
+style:
+  ReturnCount:
+    excludeGuardClauses: true # early-exit validation guards are idiomatic; only non-guard returns count against max
+  UnusedPrivateMember:
+    allowedNames: '.*Preview$' # @Preview composables are only invoked by Android Studio
+  MagicNumber:
+    # `excludes` REPLACES the default test-dir list; restate it (plus **/*.kts) so tests keep
+    # the default treatment. The plain detekt task analyzes main AND test sources.
+    excludes:
+      - '**/ui/**'
+      - '**/test/**'
+      - '**/androidTest/**'
+      - '**/commonTest/**'
+      - '**/jvmTest/**'
+      - '**/androidUnitTest/**'
+      - '**/androidInstrumentedTest/**'
+      - '**/jsTest/**'
+      - '**/iosTest/**'
+      - '**/*.kts' # UI layout: dp/sp/color/arc literals cannot be const val

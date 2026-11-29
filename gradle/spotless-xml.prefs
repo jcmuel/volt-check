@@ -1,0 +1,5 @@
+# We use 140 line width to avoid wrapping lines in verification-metadata.xml.
+eclipse.preferences.version=1
+indentationChar=space
+indentationSize=4
+lineWidth=140

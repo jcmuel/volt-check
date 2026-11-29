@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # Minimal token scope: the job only reads the repo (checkout) and
+    # uploads an artifact; no write access is needed.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # We only read the repo (never push), so drop the token from the
+          # git config after checkout.
+          persist-credentials: false
+
+      # Installs the JDK, Gradle and all linters (ktlint, detekt, actionlint,
+      # zizmor) pinned in mise.toml. The action caches the mise install
+      # directory, keyed on the hash of mise.toml.
+      - name: Install toolchain (mise)
+        uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+
+      - name: Set JAVA_HOME from mise
+        run: echo "JAVA_HOME=$(mise where java)" >> "$GITHUB_ENV"
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches
+          key: gradle-deps-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle.properties') }}
+          restore-keys: |
+            gradle-deps-${{ runner.os }}-
+
+      # AGP 9.5 defaults: build-tools 36.0.0; compileSdk 36.
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          # Space-separated sdkmanager packages. setup-android already
+          # installs the cmdline-tools, so they are not listed here.
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+
+      # app/build.gradle.kts reads sdk.dir from local.properties (gitignored).
+      - name: Write local.properties
+        run: echo "sdk.dir=${ANDROID_HOME}" > local.properties
+
+      # Check-only; reformatting happens locally via the pre-commit hook
+      # (`ktlint --format`). Same binary/version as pre-commit: mise.toml.
+      - name: ktlint (compliance)
+        run: ktlint check '**/*.kt' '**/*.kts'
+
+      - name: detekt
+        run: gradle detekt
+
+      # CVE scan of the committed gradle.lockfile (pinned in mise.toml). The
+      # vulnerability DB download is cached by mise-action on the runner.
+      - name: Trivy (dependency CVEs)
+        run: trivy fs --scanners vuln --severity HIGH,CRITICAL,MEDIUM --exit-code 1 --no-progress --skip-version-check app/gradle.lockfile
+
+      # `check` runs the unit tests AND the Kover coverage gate (koverVerify,
+      # minBound in app/build.gradle.kts), so a coverage regression fails CI.
+      - name: Run unit tests + coverage gate
+        run: gradle check
+
+      - name: Build debug APK
+        run: gradle assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      # Builds the release APK *unsigned*: minified + resource-shrunk, but no
+      # signing config and no credentials in this workflow. Signing happens
+      # out-of-band on a separate secure machine, so CI can never produce a
+      # signed release. This is the artifact the release runbook consumes.
+      - name: Build release APK (unsigned)
+        run: gradle assembleRelease
+
+      - name: Upload release APK (unsigned — signed out-of-band)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-release-unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk

@@ -1,0 +1,13 @@
+*.iml
+.android-sdk/
+.gradle/
+.idea/
+.kotlin/
+.maki/
+app/build/
+build/
+gradlew
+gradlew.bat
+local.properties
+scratch/
+.DS_Store
